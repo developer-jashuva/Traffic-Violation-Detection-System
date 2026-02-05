@@ -1,3 +1,4 @@
+from cProfile import label
 import streamlit as st
 from ultralytics import YOLO
 import cv2
@@ -5,9 +6,25 @@ import tempfile
 import time
 import os
 
+
+def check_helmet(head_region):
+    # Convert to grayscale
+    gray = cv2.cvtColor(head_region, cv2.COLOR_BGR2GRAY)
+
+    # Calculate brightness variance
+    variance = gray.var()
+
+    # If variance low → likely helmet surface
+    if variance < 500:
+        return True   # Helmet detected
+    else:
+        return False  # No helmet
+
+
 st.title("🚦 Traffic Signal Violation Detection System")
 
 model = YOLO("yolov8n.pt")
+helmet_model = YOLO("helmet.pt")
 
 uploaded_file = st.file_uploader("Upload Traffic Video", type=["mp4","avi","mov"])
 
@@ -56,20 +73,28 @@ if uploaded_file is not None:
 
         results = model(frame)
         boxes = results[0].boxes
-        motorcycles = []
-        persons = []
+        helmet_results = helmet_model(frame)
 
-        if boxes is not None:
-         for box in boxes:
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
-            cls = int(box.cls[0])
-            label = model.names[cls]
+        for hbox in helmet_results[0].boxes:
+            hx1, hy1, hx2, hy2 = map(int, hbox.xyxy[0])
+            cls = int(hbox.cls[0])
+            label = helmet_model.names[cls]
 
-        if label == "motorcycle":
-            motorcycles.append((x1, y1, x2, y2))
+            if label == "no-helmet":
+                cv2.rectangle(frame, (hx1, hy1), (hx2, hy2), (0, 0, 255), 2)
+                cv2.putText(frame, "NO HELMET", (hx1, hy1-10),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,0,255), 2)
 
-        if label == "person":
-            persons.append((x1, y1, x2, y2))
+                helmet_violation_count += 1
+
+            elif label == "helmet":
+                cv2.rectangle(frame, (hx1, hy1), (hx2, hy2), (0,255,0), 2)
+                cv2.putText(frame, "HELMET", (hx1, hy1-10),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,255,0), 2)
+
+
+        
+            
 
         if boxes is not None:
             for i, box in enumerate(boxes):
@@ -99,19 +124,39 @@ if uploaded_file is not None:
     cap.release()
     # ---- Helmet Violation Detection ----
     helmet_violation_count = 0
-    for mx1, my1, mx2, my2 in motorcycles:
-        for px1, py1, px2, py2 in persons:
+    # ---- Helmet Violation Detection ----
+    # for mx1, my1, mx2, my2 in motorcycles:
+    #     for px1, py1, px2, py2 in persons:
 
-            if px2 > mx1 and px1 < mx2 and py2 > my1 and py1 < my2:
+        # Check overlap (rider detection)
+            # if px2 > mx1 and px1 < mx2 and py2 > my1 and py1 < my2:
 
-                cv2.putText(frame, "RIDER", (px1, py1 - 10),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
+            #     cv2.putText(frame, "RIDER", (px1, py1 - 10),
+            #                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
 
-                if signal == "RED":
-                    helmet_violation_count += 1
+            # ---- Extract Head Region ----
+                # head_y2 = py1 + int((py2 - py1) * 0.25)
 
-                    cv2.putText(frame, "NO HELMET", (px1, py1 - 30),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+                # head_region = frame[py1:head_y2, px1:px2]
+
+                # if head_region.size > 0:
+
+                #     helmet_present = check_helmet(head_region)
+
+                #     if not helmet_present and signal == "RED":
+                #         helmet_violation_count += 1
+
+                    #     cv2.putText(frame, "NO HELMET",
+                    #             (px1, py1 - 30),
+                    #             cv2.FONT_HERSHEY_SIMPLEX, 0.8,
+                    #             (0, 0, 255), 2)
+
+                    # else:
+                    #     cv2.putText(frame, "HELMET",
+                    #             (px1, py1 - 30),
+                    #             cv2.FONT_HERSHEY_SIMPLEX, 0.8,
+                    #             (0, 255, 0), 2)
+
     st.write(f"🪖 Helmet Violations: {helmet_violation_count}")
     # ---- VIOLATION REPORT PANEL ----
     st.subheader("📂 Violation Report")
