@@ -13,7 +13,6 @@ uploaded_file = st.file_uploader("Upload Traffic Video", type=["mp4","avi","mov"
 
 if uploaded_file is not None:
 
-    # Create violation folder
     if not os.path.exists("violations"):
         os.makedirs("violations")
 
@@ -33,7 +32,6 @@ if uploaded_file is not None:
     red_time = 10
 
     start_time = time.time()
-
     saved_ids = set()
 
     while cap.isOpened():
@@ -64,11 +62,9 @@ if uploaded_file is not None:
                 x1, y1, x2, y2 = map(int, box.xyxy[0])
                 vehicle_bottom = y2
 
-                # ---- Violation Check ----
                 if signal == "RED" and vehicle_bottom > stop_line_y:
                     color = (0, 0, 255)
 
-                    # Save snapshot once
                     if i not in saved_ids:
                         violation_count += 1
                         saved_ids.add(i)
@@ -87,3 +83,14 @@ if uploaded_file is not None:
         stframe.image(frame)
 
     cap.release()
+
+    # ---- VIOLATION REPORT PANEL ----
+    st.subheader("📂 Violation Report")
+
+    files = os.listdir("violations")
+
+    if files:
+        for file in files:
+            st.image(os.path.join("violations", file), caption=file)
+    else:
+        st.write("No violations recorded yet.")
