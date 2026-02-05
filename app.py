@@ -56,6 +56,20 @@ if uploaded_file is not None:
 
         results = model(frame)
         boxes = results[0].boxes
+        motorcycles = []
+        persons = []
+
+        if boxes is not None:
+         for box in boxes:
+            x1, y1, x2, y2 = map(int, box.xyxy[0])
+            cls = int(box.cls[0])
+            label = model.names[cls]
+
+        if label == "motorcycle":
+            motorcycles.append((x1, y1, x2, y2))
+
+        if label == "person":
+            persons.append((x1, y1, x2, y2))
 
         if boxes is not None:
             for i, box in enumerate(boxes):
@@ -83,14 +97,36 @@ if uploaded_file is not None:
         stframe.image(frame)
 
     cap.release()
+    # ---- Helmet Violation Detection ----
+    helmet_violation_count = 0
+    for mx1, my1, mx2, my2 in motorcycles:
+        for px1, py1, px2, py2 in persons:
 
+            if px2 > mx1 and px1 < mx2 and py2 > my1 and py1 < my2:
+
+                cv2.putText(frame, "RIDER", (px1, py1 - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
+
+                if signal == "RED":
+                    helmet_violation_count += 1
+
+                    cv2.putText(frame, "NO HELMET", (px1, py1 - 30),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+    st.write(f"🪖 Helmet Violations: {helmet_violation_count}")
     # ---- VIOLATION REPORT PANEL ----
     st.subheader("📂 Violation Report")
 
-    files = os.listdir("violations")
+files = sorted(os.listdir("violations"), reverse=True)
 
-    if files:
-        for file in files:
-            st.image(os.path.join("violations", file), caption=file)
-    else:
-        st.write("No violations recorded yet.")
+
+
+if files:
+    cols = st.columns(3)   # 3 images per row
+
+    for index, file in enumerate(files):
+        cols[index % 3].image(
+            os.path.join("violations", file),
+            caption=file
+        )
+else:
+    st.write("No violations recorded yet.")
